@@ -1,7 +1,7 @@
 import { BaseApi } from './baseApi';
-import { KoreClient } from './koreClient';
+import type { KoreClient } from './koreClient';
 import { RateLimiter } from '../utils/rateLimiter';
-import { CreateSecretRequest, ModifySecretRequest, SecretCreated, SecretResponse, PaginatedSecretResponse } from '../types/webhook';
+import type { CreateSecretRequest, ModifySecretRequest, SecretCreated, SecretResponse, PaginatedSecretResponse } from '../types/webhook';
 
 export class WebhookApi extends BaseApi {
   protected basePath = '/v1';

@@ -1,7 +1,7 @@
 import { BaseApi } from './baseApi';
-import { KoreClient } from './koreClient';
+import type { KoreClient } from './koreClient';
 import { RateLimiter } from '../utils/rateLimiter';
-import { Fleet, Sim, IpCommand, SmsCommand } from '../types/supersim';
+import type { Fleet, Sim, IpCommand, SmsCommand } from '../types/supersim';
 
 export class SuperSimApi extends BaseApi {
   protected basePath = '/v1';

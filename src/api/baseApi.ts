@@ -1,8 +1,8 @@
-import { RequestOptions, ApiError, PaginationParams, CustomHeaders, RequestInterceptor, ResponseInterceptor } from '../types/wireless';
-import { KoreClient } from './koreClient';
-import { RateLimiter } from '../utils/rateLimiter';
+import type { RequestOptions, ApiError, PaginationParams, CustomHeaders, RequestInterceptor, ResponseInterceptor } from '../types/wireless';
+import type { KoreClient } from './koreClient';
+import type { RateLimiter } from '../utils/rateLimiter';
 import { defaultRequestInterceptor, defaultResponseInterceptor, securityResponseInterceptor } from '../utils/interceptors';
-import { retry, RetryOptions } from '../utils/retry';
+import { retry, type RetryOptions } from '../utils/retry';
 import { Logger } from '../utils/logger';
 
 /**
@@ -106,7 +106,9 @@ export abstract class BaseApi {
         if (value.length > 1000) { // Prevent huge arrays
           throw new Error('Array in request body too large');
         }
-        value.forEach(item => validateValue(item, depth + 1));
+        value.forEach(item => {
+          validateValue(item, depth + 1);
+        });
       } else if (typeof value === 'object' && value !== null) {
         Object.entries(value as Record<string, unknown>).forEach(([key, val]) => {
           if (key.length > 100) { // Prevent huge keys

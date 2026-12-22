@@ -46,7 +46,7 @@ export class ValidationUtils {
       throw new Error(`${name} is required`);
     }
     if (value !== undefined) {
-      if (typeof value !== 'number' || isNaN(value)) {
+      if (typeof value !== 'number' || Number.isNaN(value)) {
         throw new Error(`${name} must be a number`);
       }
       if (options.min !== undefined && value < options.min) {

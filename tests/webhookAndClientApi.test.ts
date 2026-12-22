@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { KoreClient } from '../src';
+import type { KoreClient } from '../src';
 import { MockApi, createClient, json, silenceConsole, skipDelays } from './helpers/mockApi';
 
 const WEBHOOK = 'https://webhook.api.korewireless.com/v1';

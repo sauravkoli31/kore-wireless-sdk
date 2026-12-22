@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { KoreClient, WirelessApi } from '../src';
+import { type KoreClient, WirelessApi } from '../src';
 import { MockApi, createClient, json, networkFailure, silenceConsole, skipDelays } from './helpers/mockApi';
 
 let api: MockApi;

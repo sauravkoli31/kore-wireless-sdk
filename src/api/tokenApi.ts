@@ -1,4 +1,4 @@
-import { TokenResponse, ErrorResponse, UnauthorizedError } from '../types/responses';
+import type { TokenResponse, ErrorResponse, UnauthorizedError } from '../types/responses';
 import { createHash } from 'crypto';
 
 /**
@@ -40,7 +40,7 @@ export class TokenApi {
           throw error;
         }
         retryCount++;
-        await this.delay(Math.pow(2, retryCount) * 1000); // Exponential backoff
+        await this.delay(2 ** retryCount * 1000); // Exponential backoff
       }
     }
 

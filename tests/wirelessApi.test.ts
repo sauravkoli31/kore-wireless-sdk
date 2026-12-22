@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { KoreClient } from '../src';
+import type { KoreClient } from '../src';
 import { MockApi, createClient, empty, json, silenceConsole, skipDelays } from './helpers/mockApi';
 
 const BASE = 'https://programmable-wireless.api.korewireless.com/v1';

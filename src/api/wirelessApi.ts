@@ -1,4 +1,4 @@
-import {
+import type {
   UsageList,
   SIMUsageList,
   PaginationParams,
@@ -19,8 +19,8 @@ import {
 } from '../types/wireless';
 import { BaseApi } from './baseApi';
 import { RateLimiter } from '../utils/rateLimiter';
-import { RetryOptions } from '../utils/retry';
-import { KoreClient } from './koreClient';
+import type { RetryOptions } from '../utils/retry';
+import type { KoreClient } from './koreClient';
 
 export class WirelessApi extends BaseApi {
   protected basePath = '/v1';

@@ -1,4 +1,4 @@
-import { TokenResponse } from '../types/responses';
+import type { TokenResponse } from '../types/responses';
 import { TokenApi } from './tokenApi';
 import { WirelessApi } from './wirelessApi';
 import { ClientApi } from './clientApi';
@@ -98,6 +98,7 @@ export class KoreClient {
       await this.refreshToken();
     }
     
+    // biome-ignore lint/style/noNonNullAssertion: refreshToken sets the token or throws
     return this.#tokenData!.access_token;
   }
 

@@ -1,6 +1,6 @@
-import { PingResponse } from '../types/responses';
+import type { PingResponse } from '../types/responses';
 import { BaseApi } from './baseApi';
-import { KoreClient } from './koreClient';
+import type { KoreClient } from './koreClient';
 import { RateLimiter } from '../utils/rateLimiter';
 
 export class ClientApi extends BaseApi {
