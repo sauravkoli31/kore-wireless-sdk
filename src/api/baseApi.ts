@@ -2,7 +2,7 @@ import type { RequestOptions, ApiError, PaginationParams, CustomHeaders, Request
 import type { KoreClient } from './koreClient';
 import type { RateLimiter } from '../utils/rateLimiter';
 import { defaultRequestInterceptor, defaultResponseInterceptor, securityResponseInterceptor } from '../utils/interceptors';
-import { retry, type RetryOptions } from '../utils/retry';
+import { readRetryAfter, retry, type RetryOptions } from '../utils/retry';
 import { Logger } from '../utils/logger';
 
 /**
@@ -15,6 +15,8 @@ export abstract class BaseApi {
   protected client: KoreClient;
   protected rateLimiter: RateLimiter;
   protected retryOptions: RetryOptions = {};
+  /** Holds back later requests while one waits to be retried, so they are sent in order */
+  protected keepOrder = false;
   private readonly requestTimeout = 30000; // 30 seconds
   private readonly maxBodySize = 10 * 1024 * 1024; // 10MB
   private readonly requestInterceptors: RequestInterceptor[] = [defaultRequestInterceptor];
@@ -139,14 +141,18 @@ export abstract class BaseApi {
   protected async request<T>(options: RequestOptions): Promise<T> {
     const { shouldRetry = (error: Error) => this.shouldRetry(error) } = this.retryOptions;
 
-    return retry(() => this.makeRequest<T>(options), {
+    const retryOptions: RetryOptions = {
       maxRetries: 3,
       retryDelay: 2000,
       ...this.retryOptions,
       shouldRetry: error => options.retryOnlyWhenRateLimited
         ? error.status === 429
         : shouldRetry(error)
-    });
+    };
+
+    return this.keepOrder
+      ? this.rateLimiter.add(() => retry(() => this.makeRequest<T>(options), retryOptions))
+      : retry(() => this.rateLimiter.add(() => this.makeRequest<T>(options)), retryOptions);
   }
 
   private async makeRequest<T>(options: RequestOptions): Promise<T> {
@@ -199,7 +205,12 @@ export abstract class BaseApi {
       });
 
       if (!response.ok) {
-        throw this.createApiError(response.status, await this.readErrorBody(response));
+        const error = this.createApiError(response.status, await this.readErrorBody(response));
+        const retryAfter = readRetryAfter(response);
+        if (retryAfter !== undefined) {
+          error.retryAfter = retryAfter;
+        }
+        throw error;
       }
 
       // Clone response before reading

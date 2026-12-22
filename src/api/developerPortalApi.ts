@@ -1,5 +1,5 @@
 import type { CustomHeaders } from '../types/wireless';
-import { RateLimiter } from '../utils/rateLimiter';
+import { RateLimiter, type RateLimitOptions } from '../utils/rateLimiter';
 import { BaseApi } from './baseApi';
 import type { DeveloperPortalAuth } from './developerPortalAuth';
 import type { KoreClient } from './koreClient';
@@ -12,8 +12,8 @@ export abstract class DeveloperPortalApi extends BaseApi {
   protected basePath = '/v1';
   readonly #auth: DeveloperPortalAuth;
 
-  constructor(client: KoreClient, auth: DeveloperPortalAuth) {
-    super(client, new RateLimiter(10));
+  constructor(client: KoreClient, auth: DeveloperPortalAuth, rateLimit?: RateLimitOptions) {
+    super(client, new RateLimiter(rateLimit));
     this.#auth = auth;
   }
 

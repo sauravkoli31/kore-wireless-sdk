@@ -128,3 +128,24 @@
 
  Query options are camelCase. Request bodies and responses use KORE's own field names, such as
  `subscription-id`.
+
+ ### Rate Limits and Retries
+
+ Each API starts up to 10 requests per second and queues the rest. Up to 10 can be in progress at the
+ same time, or 1 for `wirelessApi`. KORE does not publish its limits, so change these if you need to:
+
+ ```javascript
+ const koreClient = new KoreClient(clientId, clientSecret, {
+   rateLimits: {
+     wirelessApi: { maxConcurrent: 3 },
+     superSim: { requestsPerSecond: 5 }
+   }
+ });
+ ```
+
+ The limits apply to one `KoreClient`, so share it within your app. Several servers using the same KORE
+ account can still exceed a limit together.
+
+ Requests are tried up to 3 times when KORE is busy or fails, waiting longer each time and at least as
+ long as KORE's `Retry-After` asks. If that is over 60 seconds, the request rejects straight away and
+ `error.retryAfter` is the number of seconds to wait.

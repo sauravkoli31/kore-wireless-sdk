@@ -13,7 +13,6 @@ import type {
   CommandStatus,
   CommandDirection,
   CommandTransport,
-  RequestOptions,
   UpdateSimRequest,
   Meta,
 } from '../types/wireless';
@@ -43,19 +42,17 @@ export class WirelessApi extends BaseApi {
    * @param koreClient - The KoreClient instance
    * @param requestsPerSecond - Number of requests per second allowed
    * @param retryOptions - Retry options
+   * @param maxConcurrent - Number of requests in progress at the same time
    */
   constructor(
     client: KoreClient,
     requestsPerSecond: number = 10,
-    retryOptions: RetryOptions = {}
+    retryOptions: RetryOptions = {},
+    maxConcurrent: number = 1
   ) {
-    const rateLimiter = new RateLimiter(requestsPerSecond);
-    super(client, rateLimiter);
+    super(client, new RateLimiter({ requestsPerSecond, maxConcurrent }));
+    this.keepOrder = true;
     this.retryOptions = retryOptions;
-  }
-
-  protected async request<T>(options: RequestOptions): Promise<T> {
-    return await this.rateLimiter.add(() => super.request<T>(options));
   }
 
   // Usage Records API

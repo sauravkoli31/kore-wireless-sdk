@@ -9,10 +9,19 @@ import { SmsApi } from './smsApi';
 import { ConnectivityProApi } from './connectivityProApi';
 import { DeveloperPortalAuth, type DeveloperPortalCredentials } from './developerPortalAuth';
 import { Logger } from '../utils/logger';
+import type { RateLimitOptions } from '../utils/rateLimiter';
 
 export interface KoreClientOptions {
   /** Developer portal credentials, only needed for SMS and ConnectivityPro */
   developerPortal?: DeveloperPortalCredentials;
+  /**
+   * Limits for each API. By default each starts up to 10 requests per second, with up to 10 in
+   * progress at the same time, or 1 for `wirelessApi`.
+   */
+  rateLimits?: Partial<Record<
+    'wirelessApi' | 'clientApi' | 'webhook' | 'superSim' | 'iam' | 'sms' | 'connectivityPro',
+    RateLimitOptions
+  >>;
 }
 
 /**
@@ -64,6 +73,7 @@ export class KoreClient {
    * @param clientId - Your KORE client ID
    * @param clientSecret - Your KORE client secret
    * @param options.developerPortal - Separate credentials for SMS and ConnectivityPro
+   * @param options.rateLimits - Limits for each API
    * @throws {Error} If clientId or clientSecret are invalid
    */
   constructor(
@@ -90,14 +100,16 @@ export class KoreClient {
     });
 
     this.tokenApi = new TokenApi();
-    this.wirelessApi = new WirelessApi(this, 10);
-    this.clientApi = new ClientApi(this);
-    this.webhook = new WebhookApi(this);
-    this.superSim = new SuperSimApi(this);
-    this.iam = new IamApi(this);
+    const { rateLimits = {} } = options;
+    const wirelessLimits = rateLimits.wirelessApi;
+    this.wirelessApi = new WirelessApi(this, wirelessLimits?.requestsPerSecond, {}, wirelessLimits?.maxConcurrent);
+    this.clientApi = new ClientApi(this, rateLimits.clientApi);
+    this.webhook = new WebhookApi(this, rateLimits.webhook);
+    this.superSim = new SuperSimApi(this, rateLimits.superSim);
+    this.iam = new IamApi(this, rateLimits.iam);
     this.#developerPortalAuth = new DeveloperPortalAuth(options.developerPortal);
-    this.sms = new SmsApi(this, this.#developerPortalAuth);
-    this.connectivityPro = new ConnectivityProApi(this, this.#developerPortalAuth);
+    this.sms = new SmsApi(this, this.#developerPortalAuth, rateLimits.sms);
+    this.connectivityPro = new ConnectivityProApi(this, this.#developerPortalAuth, rateLimits.connectivityPro);
   }
 
   // Protected getters for credentials

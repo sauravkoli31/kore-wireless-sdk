@@ -8,6 +8,7 @@ export { IamApi } from './api/iamApi';
 export { SmsApi } from './api/smsApi';
 export { ConnectivityProApi } from './api/connectivityProApi';
 export type { KoreClientOptions } from './api/koreClient';
+export type { RateLimitOptions } from './utils/rateLimiter';
 export type { DeveloperPortalCredentials } from './api/developerPortalAuth';
 
 // Export Types

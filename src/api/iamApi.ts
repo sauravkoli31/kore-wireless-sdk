@@ -1,5 +1,5 @@
 import type { CreateAccountRequest, IamAccount, PlatformMapping } from '../types/iam';
-import { RateLimiter } from '../utils/rateLimiter';
+import { RateLimiter, type RateLimitOptions } from '../utils/rateLimiter';
 import { buildQuery, toSnakeCase } from '../utils/query';
 import { BaseApi } from './baseApi';
 import type { KoreClient } from './koreClient';
@@ -9,8 +9,8 @@ export class IamApi extends BaseApi {
   protected basePath = '/v1';
   protected baseURL = 'https://iam.api.korewireless.com';
 
-  constructor(client: KoreClient) {
-    super(client, new RateLimiter(10));
+  constructor(client: KoreClient, rateLimit?: RateLimitOptions) {
+    super(client, new RateLimiter(rateLimit));
   }
 
   /**

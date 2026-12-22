@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { KoreClient } from '../../src';
+import { KoreClient, type KoreClientOptions } from '../../src';
 
 export const CLIENT_ID = 'test-client-id-0001';
 export const CLIENT_SECRET = 'test-client-secret-000000000000000001';
@@ -17,7 +17,7 @@ export interface RecordedCall {
   body?: string;
 }
 
-type Reply = () => Response;
+type Reply = () => Response | Promise<Response>;
 
 export function json(status: number, body: unknown = {}, headers: Record<string, string> = {}): Reply {
   return () =>
@@ -85,8 +85,8 @@ export class MockApi {
   }
 }
 
-export function createClient(): KoreClient {
-  return new KoreClient(CLIENT_ID, CLIENT_SECRET);
+export function createClient(options?: KoreClientOptions): KoreClient {
+  return new KoreClient(CLIENT_ID, CLIENT_SECRET, options);
 }
 
 export function createDeveloperClient(): KoreClient {

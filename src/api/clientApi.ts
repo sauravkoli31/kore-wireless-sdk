@@ -3,15 +3,14 @@ import { buildQuery, toSnakeCase } from '../utils/query';
 import type { PingResponse } from '../types/responses';
 import { BaseApi } from './baseApi';
 import type { KoreClient } from './koreClient';
-import { RateLimiter } from '../utils/rateLimiter';
+import { RateLimiter, type RateLimitOptions } from '../utils/rateLimiter';
 
 export class ClientApi extends BaseApi {
   protected basePath = '/v1';
   protected baseURL = 'https://client.api.korewireless.com';
 
-  constructor(client: KoreClient) {
-    const rateLimiter = new RateLimiter(10);
-    super(client, rateLimiter);
+  constructor(client: KoreClient, rateLimit?: RateLimitOptions) {
+    super(client, new RateLimiter(rateLimit));
   }
 
   /**

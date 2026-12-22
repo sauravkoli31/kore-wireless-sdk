@@ -1,15 +1,14 @@
 import { BaseApi } from './baseApi';
 import type { KoreClient } from './koreClient';
-import { RateLimiter } from '../utils/rateLimiter';
+import { RateLimiter, type RateLimitOptions } from '../utils/rateLimiter';
 import type { CreateSecretRequest, ModifySecretRequest, SecretCreated, SecretResponse, PaginatedSecretResponse } from '../types/webhook';
 
 export class WebhookApi extends BaseApi {
   protected basePath = '/v1';
   protected baseURL = 'https://webhook.api.korewireless.com';
 
-  constructor(client: KoreClient) {
-    const rateLimiter = new RateLimiter(10);
-    super(client, rateLimiter);
+  constructor(client: KoreClient, rateLimit?: RateLimitOptions) {
+    super(client, new RateLimiter(rateLimit));
   }
 
   /**

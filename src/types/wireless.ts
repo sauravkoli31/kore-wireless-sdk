@@ -306,6 +306,8 @@ export interface ApiError extends Error {
   apiCode?: number;
   /** Link to more information */
   details?: string;
+  /** Seconds KORE asked to wait before trying again, when it is busy */
+  retryAfter?: number;
 }
 
 /**

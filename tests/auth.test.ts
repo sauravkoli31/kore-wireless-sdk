@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KoreClient } from '../src';
 import {
-  CLIENT_ID, CLIENT_SECRET, MockApi, createClient, json, silenceConsole, skipDelays, tokenReply
+  CLIENT_ID, CLIENT_SECRET, MockApi, createClient, json, networkFailure, silenceConsole, skipDelays, tokenReply
 } from './helpers/mockApi';
 
 let api: MockApi;
@@ -94,17 +94,43 @@ describe('access token', () => {
   });
 
   it('recovers on the next request after a failed token request', async () => {
-    api.replyToken(json(500, {}), tokenReply('recovered'));
+    api.replyToken(json(500, {}), json(500, {}), json(500, {}), tokenReply('recovered'));
     const client = createClient();
 
     const failed = await Promise.allSettled([client.wirelessApi.getSim('DE1'), client.webhook.listSecrets()]);
     expect(failed.map(r => r.status)).toEqual(['rejected', 'rejected']);
-    expect(api.tokenCalls).toHaveLength(1);
+    expect(api.tokenCalls).toHaveLength(3);
 
     await client.wirelessApi.getSim('DE1');
     await client.webhook.listSecrets();
-    expect(api.tokenCalls).toHaveLength(2);
+    expect(api.tokenCalls).toHaveLength(4);
     expect(api.calls.map(c => c.headers.Authorization)).toEqual(['Bearer recovered', 'Bearer recovered']);
+  });
+
+  it.each([
+    ['a 429', json(429, {})],
+    ['a 503', json(503, {})],
+    ['an HTML error page', () => new Response('<h1>Busy</h1>', { status: 502 })],
+    ['a network failure', networkFailure]
+  ])('retries the login after %s', async (_name, reply) => {
+    api.replyToken(reply, tokenReply());
+    await expect(createClient().wirelessApi.getSim('DE1')).resolves.toEqual({});
+    expect(api.tokenCalls).toHaveLength(2);
+  });
+
+  it('gives up on a busy login after 3 attempts, with a real error', async () => {
+    api.replyToken(json(429, { message: 'Slow down' }));
+    const error = await createClient().wirelessApi.getSim('DE1').catch(e => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).toMatchObject({ message: 'Slow down', code: 429 });
+    expect(api.tokenCalls).toHaveLength(3);
+    expect(api.calls).toHaveLength(0);
+  });
+
+  it('does not retry a login that KORE refuses', async () => {
+    api.replyToken(json(400, {}));
+    await expect(createClient().wirelessApi.getSim('DE1')).rejects.toMatchObject({ code: 400 });
+    expect(api.tokenCalls).toHaveLength(1);
   });
 
   it('rejects a malformed token response', async () => {

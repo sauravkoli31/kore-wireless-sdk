@@ -1,5 +1,23 @@
 import type { TokenResponse, ErrorResponse, UnauthorizedError } from '../types/responses';
 import { createHash } from 'crypto';
+import { readRetryAfter, retry } from '../utils/retry';
+
+/** A login that KORE turned down, for example because it was busy */
+class TokenRequestError extends Error implements ErrorResponse {
+  constructor(
+    message: string,
+    /** HTTP status */
+    readonly code: number,
+    /** Seconds KORE asked to wait before trying again */
+    readonly retryAfter?: number
+  ) {
+    super(message);
+    this.name = 'TokenRequestError';
+  }
+}
+
+/** A login that did not reach KORE */
+class TokenNetworkError extends Error {}
 
 /**
  * Handles authentication token operations
@@ -31,23 +49,12 @@ export class TokenApi {
     clientSecret: string,
     grantType: string = 'client_credentials'
   ): Promise<TokenResponse> {
-    let retryCount = 0;
-    let lastError: Error | null = null;
-
-    while (retryCount < this.maxRetries) {
-      try {
-        return await this.makeTokenRequest(clientId, clientSecret, grantType);
-      } catch (error) {
-        lastError = error as Error;
-        if (!this.shouldRetry(error) || retryCount === this.maxRetries - 1) {
-          throw error;
-        }
-        retryCount++;
-        await this.delay(2 ** retryCount * 1000); // Exponential backoff
-      }
-    }
-
-    throw lastError;
+    return retry(() => this.makeTokenRequest(clientId, clientSecret, grantType), {
+      maxRetries: this.maxRetries,
+      retryDelay: 2000,
+      shouldRetry: error => error instanceof TokenNetworkError
+        || (error instanceof TokenRequestError && (error.code === 429 || error.code >= 500))
+    });
   }
 
   private async makeTokenRequest(
@@ -78,24 +85,33 @@ export class TokenApi {
         signal: controller.signal,
       });
 
-      const data = await response.json();
-
       if (!response.ok) {
+        // Error bodies are not always JSON, for example when a proxy fails
+        const body = await response.json().catch(() => undefined);
         if (response.status === 401) {
-          throw this.createUnauthorizedError(data);
-        } else {
-          throw this.createErrorResponse(data, response.status);
+          throw this.createUnauthorizedError(body);
         }
+        throw new TokenRequestError(
+          String(body?.message ?? 'Failed to get token'),
+          response.status,
+          readRetryAfter(response)
+        );
       }
 
+      const data = await response.json();
       this.validateTokenResponse(data);
       return data as TokenResponse;
     } catch (error) {
+      if (error instanceof TokenRequestError) {
+        throw error;
+      }
       if (error instanceof Error) {
         if (error.name === 'AbortError') {
           throw new Error('Token request timeout');
         }
-        throw new Error(`Failed to get token: ${error.message}`);
+        const message = `Failed to get token: ${error.message}`;
+        // fetch reports network failures as a TypeError
+        throw error instanceof TypeError ? new TokenNetworkError(message) : new Error(message);
       }
       throw error;
     } finally {
@@ -133,29 +149,6 @@ export class TokenApi {
       error.error_description = String(error_description || 'Invalid credentials');
     }
     return error;
-  }
-
-  private createErrorResponse(data: unknown, status: number): ErrorResponse {
-    return {
-      code: status,
-      message: typeof data === 'object' && data !== null && 'message' in data
-        ? String(data.message)
-        : 'Failed to get token',
-    };
-  }
-
-  private shouldRetry(error: unknown): boolean {
-    if (error instanceof Error) {
-      if (error.name === 'UnauthorizedError') {
-        return false; // Don't retry auth failures
-      }
-      return error.name === 'AbortError' || error.message.includes('network');
-    }
-    return false;
-  }
-
-  private delay(ms: number): Promise<void> {
-    return new Promise(resolve => setTimeout(resolve, ms));
   }
 
   private generateRequestId(clientId: string): string {
