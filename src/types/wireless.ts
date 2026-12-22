@@ -267,6 +267,8 @@ export interface RequestOptions {
   expectedStatus: number[];
   /** Custom headers */
   headers?: CustomHeaders;
+  /** Retry only on 429, for requests that are unsafe to repeat */
+  retryOnlyWhenRateLimited?: boolean;
 }
 
 export interface ApiError extends Error {

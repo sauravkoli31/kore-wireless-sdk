@@ -1,4 +1,4 @@
-import { RequestInterceptor, ResponseInterceptor, CustomHeaders } from '../types/wireless';
+import type { RequestInterceptor, ResponseInterceptor, CustomHeaders } from '../types/wireless';
 import { ValidationUtils } from './validation';
 
 /**

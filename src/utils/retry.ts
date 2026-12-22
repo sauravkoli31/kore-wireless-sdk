@@ -1,6 +1,7 @@
 export interface RetryOptions {
   maxRetries?: number;
   retryDelay?: number;
+  // biome-ignore lint/suspicious/noExplicitAny: callers read fields such as status from any thrown value
   shouldRetry?: (error: any) => boolean;
 }
 
@@ -16,7 +17,7 @@ export async function retry<T>(
     }
   } = options;
 
-  let lastError: any;
+  let lastError: unknown;
 
   for (let attempt = 0; attempt < maxRetries; attempt++) {
     try {
@@ -29,7 +30,7 @@ export async function retry<T>(
       }
 
       await new Promise(resolve => 
-        setTimeout(resolve, retryDelay * Math.pow(2, attempt))
+        setTimeout(resolve, retryDelay * 2 ** attempt)
       );
     }
   }
