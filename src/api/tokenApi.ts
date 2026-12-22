@@ -10,7 +10,10 @@ export class TokenApi {
   private readonly requestTimeout = 30000; // 30 seconds
   private readonly maxRetries = 3;
 
-  constructor(baseURL: string = 'https://api.korewireless.com/api-services') {
+  constructor(
+    baseURL: string = 'https://api.korewireless.com/api-services',
+    private readonly path: string = '/v1/auth/token'
+  ) {
     this.baseURL = baseURL;
   }
 
@@ -64,7 +67,7 @@ export class TokenApi {
     const timeout = setTimeout(() => controller.abort(), this.requestTimeout);
 
     try {
-      const response = await fetch(`${this.baseURL}/v1/auth/token`, {
+      const response = await fetch(`${this.baseURL}${this.path}`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/x-www-form-urlencoded',

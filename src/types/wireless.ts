@@ -286,7 +286,7 @@ export interface RequestOptions {
   /** Query parameters */
   params?: URLSearchParams;
   /** Request body */
-  body?: Record<string, unknown>;
+  body?: Record<string, unknown> | unknown[];
   /** Body encoding, a form by default */
   bodyFormat?: 'form' | 'json';
   /** Expected response status codes */

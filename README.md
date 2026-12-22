@@ -92,3 +92,39 @@
  const latest = await koreClient.wirelessApi.getCommandBySid(command.sid);
  console.log(latest.status);
  ```
+
+ ### Available APIs
+
+ | Property | API | Credentials |
+ | --- | --- | --- |
+ | `wirelessApi` | Programmable Wireless | Client ID and secret |
+ | `superSim` | Super SIM | Client ID and secret |
+ | `webhook` | Webhook secrets | Client ID and secret |
+ | `clientApi` | API clients | Client ID and secret |
+ | `iam` | Accounts | Client ID and secret |
+ | `sms` | SMS for ConnectivityPro SIMs | Developer portal |
+ | `connectivityPro` | ConnectivityPro | Developer portal |
+
+ ### SMS and ConnectivityPro
+
+ These two APIs use separate credentials from KORE's Developer portal: a client ID and secret, an API
+ key, or both. Pass them as `developerPortal`. The other APIs work without them.
+
+ ```javascript
+ const koreClient = new KoreClient(clientId, clientSecret, {
+   developerPortal: {
+     clientId: process.env.KORE_DEVELOPER_CLIENT_ID,
+     clientSecret: process.env.KORE_DEVELOPER_CLIENT_SECRET
+   }
+ });
+
+ const subscriptions = await koreClient.connectivityPro.listSubscriptions(accountId, {
+   pageIndex: 1,
+   maxPageItem: 50
+ });
+
+ await koreClient.sms.sendMessage(accountId, { iccid, message: 'status' });
+ ```
+
+ Query options are camelCase. Request bodies and responses use KORE's own field names, such as
+ `subscription-id`.

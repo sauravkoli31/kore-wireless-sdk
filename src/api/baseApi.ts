@@ -67,7 +67,7 @@ export abstract class BaseApi {
   protected async post<T>(
     path: string,
     body: Record<string, unknown>,
-    options: Pick<RequestOptions, 'retryOnlyWhenRateLimited'> = {}
+    options: Pick<RequestOptions, 'retryOnlyWhenRateLimited' | 'bodyFormat'> = {}
   ): Promise<T> {
     this.validateRequestBody(body);
     return this.request<T>({ 
@@ -87,6 +87,15 @@ export abstract class BaseApi {
       body, 
       expectedStatus: [200] 
     });
+  }
+
+  protected async delete(path: string): Promise<void> {
+    await this.request<null>({ method: 'DELETE', path, expectedStatus: [204] });
+  }
+
+  /** Headers that authenticate a request. APIs with a different login override this. */
+  protected async getAuthHeaders(): Promise<CustomHeaders> {
+    return { Authorization: `Bearer ${await this.client.getValidToken()}` };
   }
 
   private validateRequestBody(body: Record<string, unknown>): void {
@@ -148,7 +157,7 @@ export abstract class BaseApi {
     });
     let timeout: NodeJS.Timeout | undefined;
     try {
-      const token = await this.client.getValidToken();
+      const authHeaders = await this.getAuthHeaders();
       const url = new URL(`${this.baseURL}${this.basePath}${options.path}`);
       
       if (options.params) {
@@ -157,7 +166,7 @@ export abstract class BaseApi {
 
       // Only include essential headers
       const headers: CustomHeaders = {
-        'Authorization': `Bearer ${token}`,
+        ...authHeaders,
         'Accept': 'application/json',
         'Content-Type': 'application/json'
       };
@@ -166,7 +175,7 @@ export abstract class BaseApi {
       if (options.body) {
         if (options.bodyFormat !== 'json' && (options.method === 'POST' || options.method === 'PATCH')) {
           headers['Content-Type'] = 'application/x-www-form-urlencoded';
-          body = this.convertBodyToFormData(options.body);
+          body = this.convertBodyToFormData(options.body as Record<string, unknown>);
         } else {
           body = JSON.stringify(options.body);
         }

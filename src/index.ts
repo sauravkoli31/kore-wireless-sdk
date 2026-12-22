@@ -4,6 +4,11 @@ export { WirelessApi } from './api/wirelessApi';
 export { ClientApi } from './api/clientApi';
 export { WebhookApi } from './api/webhookApi';
 export { SuperSimApi } from './api/supersimApi';
+export { IamApi } from './api/iamApi';
+export { SmsApi } from './api/smsApi';
+export { ConnectivityProApi } from './api/connectivityProApi';
+export type { KoreClientOptions } from './api/koreClient';
+export type { DeveloperPortalCredentials } from './api/developerPortalAuth';
 
 // Export Types
 export type {
@@ -43,5 +48,13 @@ export type {
   CreateSecretRequest,
   ModifySecretRequest,
 } from './types/webhook'; 
+
+export * from './types/client';
+export * from './types/iam';
+export * from './types/sms';
+
+// Grouped, because names such as Sim are also used by Programmable Wireless
+export * as SuperSimTypes from './types/supersim';
+export * as ConnectivityProTypes from './types/connectivityPro';
 
 export * from './utils/logger';

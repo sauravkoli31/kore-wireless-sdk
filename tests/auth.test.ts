@@ -33,6 +33,14 @@ describe('credentials', () => {
   });
 });
 
+it('dispose clears the credentials and token', async () => {
+  const client = createClient();
+  await client.wirelessApi.getSim('DE1');
+  client.dispose();
+  await client.wirelessApi.getSim('DE1');
+  expect(new URLSearchParams(api.tokenCalls[1].body).get('client_secret')).toBe('');
+});
+
 describe('access token', () => {
   it('is requested with client credentials', async () => {
     await createClient().wirelessApi.getSim('DE1');

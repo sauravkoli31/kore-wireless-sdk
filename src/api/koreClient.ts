@@ -4,7 +4,16 @@ import { WirelessApi } from './wirelessApi';
 import { ClientApi } from './clientApi';
 import { WebhookApi } from './webhookApi';
 import { SuperSimApi } from './supersimApi';
+import { IamApi } from './iamApi';
+import { SmsApi } from './smsApi';
+import { ConnectivityProApi } from './connectivityProApi';
+import { DeveloperPortalAuth, type DeveloperPortalCredentials } from './developerPortalAuth';
 import { Logger } from '../utils/logger';
+
+export interface KoreClientOptions {
+  /** Developer portal credentials, only needed for SMS and ConnectivityPro */
+  developerPortal?: DeveloperPortalCredentials;
+}
 
 /**
  * Main client for interacting with KORE Wireless APIs
@@ -26,6 +35,12 @@ export class KoreClient {
   public readonly clientApi: ClientApi;
   public readonly webhook: WebhookApi;
   public readonly superSim: SuperSimApi;
+  public readonly iam: IamApi;
+  /** Needs `developerPortal` credentials */
+  public readonly sms: SmsApi;
+  /** Needs `developerPortal` credentials */
+  public readonly connectivityPro: ConnectivityProApi;
+  readonly #developerPortalAuth: DeveloperPortalAuth;
 
   private static validateCredentials(clientId: string, clientSecret: string): void {
     if (!clientId?.trim()) {
@@ -48,11 +63,13 @@ export class KoreClient {
    * Creates a new KORE Wireless API client
    * @param clientId - Your KORE client ID
    * @param clientSecret - Your KORE client secret
+   * @param options.developerPortal - Separate credentials for SMS and ConnectivityPro
    * @throws {Error} If clientId or clientSecret are invalid
    */
   constructor(
     clientId: string, 
-    clientSecret: string
+    clientSecret: string,
+    options: KoreClientOptions = {}
   ) {
     KoreClient.validateCredentials(clientId, clientSecret);
     
@@ -60,11 +77,14 @@ export class KoreClient {
       _clientId: {
         value: clientId,
         writable: false,
+        // dispose() redefines this to clear it
+        configurable: true,
         enumerable: false
       },
       _clientSecret: {
         value: clientSecret,
         writable: false,
+        configurable: true,
         enumerable: false
       }
     });
@@ -74,6 +94,10 @@ export class KoreClient {
     this.clientApi = new ClientApi(this);
     this.webhook = new WebhookApi(this);
     this.superSim = new SuperSimApi(this);
+    this.iam = new IamApi(this);
+    this.#developerPortalAuth = new DeveloperPortalAuth(options.developerPortal);
+    this.sms = new SmsApi(this, this.#developerPortalAuth);
+    this.connectivityPro = new ConnectivityProApi(this, this.#developerPortalAuth);
   }
 
   // Protected getters for credentials
@@ -137,6 +161,7 @@ export class KoreClient {
    * @public
    */
   dispose(): void {
+    this.#developerPortalAuth.clear();
     this.#tokenData = undefined;
     this.#tokenExpiryTime = undefined;
     
