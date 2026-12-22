@@ -52,6 +52,11 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
+    # npm trusted publishing: the job signs in with a short-lived GitHub
+    # identity token, so no npm token is stored.
+    permissions:
+      contents: read
+      id-token: write
 
     steps:
       - uses: actions/checkout@v7
@@ -63,7 +68,6 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: '26'
-          registry-url: 'https://registry.npmjs.org'
           cache: 'pnpm'
 
       - name: Install dependencies
@@ -75,5 +79,3 @@ jobs:
       # Tag builds run on a detached commit, which pnpm's git checks reject.
       - name: Publish to npm
         run: pnpm publish --no-git-checks
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
