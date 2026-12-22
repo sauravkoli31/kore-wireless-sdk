@@ -18,7 +18,9 @@ export interface TokenResponse {
  * @public
  */
 export interface PingResponse {
-  /** Status message */
+  /** API status */
+  status?: string;
+  /** @deprecated KORE does not return this field. Use `status`. */
   message: string;
 }
 

@@ -1,11 +1,14 @@
 import { vi } from 'vitest';
-import { KoreClient } from '../../src';
+import { KoreClient, type KoreClientOptions } from '../../src';
 
 export const CLIENT_ID = 'test-client-id-0001';
 export const CLIENT_SECRET = 'test-client-secret-000000000000000001';
 
 const TOKEN_URL = 'https://api.korewireless.com/api-services/v1/auth/token';
+const DEVELOPER_TOKEN_URL = 'https://api.korewireless.com/Api/api/token';
 const REQUEST_TIMEOUT = 30000;
+
+export const DEVELOPER_CREDENTIALS = { clientId: 'portal-client', clientSecret: 'portal-secret' };
 
 export interface RecordedCall {
   method: string;
@@ -14,7 +17,7 @@ export interface RecordedCall {
   body?: string;
 }
 
-type Reply = () => Response;
+type Reply = () => Response | Promise<Response>;
 
 export function json(status: number, body: unknown = {}, headers: Record<string, string> = {}): Reply {
   return () =>
@@ -42,8 +45,10 @@ export const tokenReply = (token = 'test-token', expiresIn = 3600): Reply =>
 export class MockApi {
   readonly calls: RecordedCall[] = [];
   readonly tokenCalls: RecordedCall[] = [];
+  readonly developerTokenCalls: RecordedCall[] = [];
   private replies: Reply[] = [];
   private tokenReplies: Reply[] = [tokenReply()];
+  private developerTokenReplies: Reply[] = [tokenReply()];
 
   constructor() {
     (globalThis as any).fetch = async (url: string, init: any = {}): Promise<Response> => {
@@ -53,9 +58,11 @@ export class MockApi {
         headers: init.headers,
         body: init.body?.toString()
       };
-      const isToken = url === TOKEN_URL;
-      (isToken ? this.tokenCalls : this.calls).push(call);
-      const queue = isToken ? this.tokenReplies : this.replies;
+      const [calls, queue] =
+        url === TOKEN_URL ? [this.tokenCalls, this.tokenReplies]
+        : url === DEVELOPER_TOKEN_URL ? [this.developerTokenCalls, this.developerTokenReplies]
+        : [this.calls, this.replies];
+      calls.push(call);
       const reply = queue.length > 1 ? queue.shift() : queue[0];
       if (!reply) throw new Error(`No mock reply for ${init.method} ${url}`);
       return reply();
@@ -71,10 +78,19 @@ export class MockApi {
     this.tokenReplies = replies;
     return this;
   }
+
+  replyDeveloperToken(...replies: Reply[]): this {
+    this.developerTokenReplies = replies;
+    return this;
+  }
 }
 
-export function createClient(): KoreClient {
-  return new KoreClient(CLIENT_ID, CLIENT_SECRET);
+export function createClient(options?: KoreClientOptions): KoreClient {
+  return new KoreClient(CLIENT_ID, CLIENT_SECRET, options);
+}
+
+export function createDeveloperClient(): KoreClient {
+  return new KoreClient(CLIENT_ID, CLIENT_SECRET, { developerPortal: DEVELOPER_CREDENTIALS });
 }
 
 /** Runs backoff and rate-limit waits immediately, leaving request timeouts alone. */

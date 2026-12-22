@@ -120,6 +120,18 @@ export interface RatePlan {
 
 export interface CreateRatePlanRequest {
   [key: string]: unknown;
+  UniqueName?: string;
+  FriendlyName?: string;
+  DataEnabled?: boolean;
+  DataLimit?: number;
+  DataMetering?: string;
+  MessagingEnabled?: boolean;
+  VoiceEnabled?: boolean;
+  NationalRoamingEnabled?: boolean;
+  InternationalRoaming?: string[];
+  NationalRoamingDataLimit?: number;
+  InternationalRoamingDataLimit?: number;
+  // The camelCase names below are sent to KORE under the names above
   uniqueName?: string;
   friendlyName?: string;
   dataEnabled?: boolean;
@@ -142,12 +154,24 @@ export interface Sim {
   unique_name?: string;
   account_sid?: string;
   friendly_name?: string;
+  status?: SimStatus | 'deleted';
+  /** @deprecated KORE does not return this field. Use `status`. */
   Status?: SimStatus;
   rate_plan_sid?: string;
   iccid?: string;
   eid?: string;
   commands_callback_url?: string;
   commands_callback_method?: 'GET' | 'POST';
+  sms_url?: string;
+  sms_method?: 'GET' | 'POST';
+  sms_fallback_url?: string;
+  sms_fallback_method?: 'GET' | 'POST';
+  voice_url?: string;
+  voice_method?: 'GET' | 'POST';
+  voice_fallback_url?: string;
+  voice_fallback_method?: 'GET' | 'POST';
+  /** @deprecated Deprecated by KORE */
+  ip_address?: string | null;
   date_created?: string;
   date_updated?: string;
   reset_status?: SimResetStatus;
@@ -262,7 +286,9 @@ export interface RequestOptions {
   /** Query parameters */
   params?: URLSearchParams;
   /** Request body */
-  body?: Record<string, unknown>;
+  body?: Record<string, unknown> | unknown[];
+  /** Body encoding, a form by default */
+  bodyFormat?: 'form' | 'json';
   /** Expected response status codes */
   expectedStatus: number[];
   /** Custom headers */
@@ -272,9 +298,16 @@ export interface RequestOptions {
 }
 
 export interface ApiError extends Error {
+  /** HTTP status, the same as `status` */
   code: number;
+  /** HTTP status */
   status: number;
+  /** KORE's own error code, when the response includes one */
+  apiCode?: number;
+  /** Link to more information */
   details?: string;
+  /** Seconds KORE asked to wait before trying again, when it is busy */
+  retryAfter?: number;
 }
 
 /**

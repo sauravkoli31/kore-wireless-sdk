@@ -2,7 +2,7 @@ import type { RequestOptions, ApiError, PaginationParams, CustomHeaders, Request
 import type { KoreClient } from './koreClient';
 import type { RateLimiter } from '../utils/rateLimiter';
 import { defaultRequestInterceptor, defaultResponseInterceptor, securityResponseInterceptor } from '../utils/interceptors';
-import { retry, type RetryOptions } from '../utils/retry';
+import { readRetryAfter, retry, type RetryOptions } from '../utils/retry';
 import { Logger } from '../utils/logger';
 
 /**
@@ -15,6 +15,8 @@ export abstract class BaseApi {
   protected client: KoreClient;
   protected rateLimiter: RateLimiter;
   protected retryOptions: RetryOptions = {};
+  /** Holds back later requests while one waits to be retried, so they are sent in order */
+  protected keepOrder = false;
   private readonly requestTimeout = 30000; // 30 seconds
   private readonly maxBodySize = 10 * 1024 * 1024; // 10MB
   private readonly requestInterceptors: RequestInterceptor[] = [defaultRequestInterceptor];
@@ -64,13 +66,18 @@ export abstract class BaseApi {
     });
   }
 
-  protected async post<T>(path: string, body: Record<string, unknown>): Promise<T> {
+  protected async post<T>(
+    path: string,
+    body: Record<string, unknown>,
+    options: Pick<RequestOptions, 'retryOnlyWhenRateLimited' | 'bodyFormat'> = {}
+  ): Promise<T> {
     this.validateRequestBody(body);
     return this.request<T>({ 
       method: 'POST', 
       path, 
       body, 
-      expectedStatus: [200, 201] 
+      expectedStatus: [200, 201, 202],
+      ...options
     });
   }
 
@@ -84,9 +91,18 @@ export abstract class BaseApi {
     });
   }
 
+  protected async delete(path: string): Promise<void> {
+    await this.request<null>({ method: 'DELETE', path, expectedStatus: [204] });
+  }
+
+  /** Headers that authenticate a request. APIs with a different login override this. */
+  protected async getAuthHeaders(): Promise<CustomHeaders> {
+    return { Authorization: `Bearer ${await this.client.getValidToken()}` };
+  }
+
   private validateRequestBody(body: Record<string, unknown>): void {
     // Prevent prototype pollution
-    if ('__proto__' in body || 'constructor' in body) {
+    if (['__proto__', 'constructor'].some(key => Object.keys(body).includes(key))) {
       throw new Error('Invalid request body');
     }
 
@@ -125,14 +141,18 @@ export abstract class BaseApi {
   protected async request<T>(options: RequestOptions): Promise<T> {
     const { shouldRetry = (error: Error) => this.shouldRetry(error) } = this.retryOptions;
 
-    return retry(() => this.makeRequest<T>(options), {
+    const retryOptions: RetryOptions = {
       maxRetries: 3,
       retryDelay: 2000,
       ...this.retryOptions,
       shouldRetry: error => options.retryOnlyWhenRateLimited
         ? error.status === 429
         : shouldRetry(error)
-    });
+    };
+
+    return this.keepOrder
+      ? this.rateLimiter.add(() => retry(() => this.makeRequest<T>(options), retryOptions))
+      : retry(() => this.rateLimiter.add(() => this.makeRequest<T>(options)), retryOptions);
   }
 
   private async makeRequest<T>(options: RequestOptions): Promise<T> {
@@ -143,7 +163,7 @@ export abstract class BaseApi {
     });
     let timeout: NodeJS.Timeout | undefined;
     try {
-      const token = await this.client.getValidToken();
+      const authHeaders = await this.getAuthHeaders();
       const url = new URL(`${this.baseURL}${this.basePath}${options.path}`);
       
       if (options.params) {
@@ -152,16 +172,16 @@ export abstract class BaseApi {
 
       // Only include essential headers
       const headers: CustomHeaders = {
-        'Authorization': `Bearer ${token}`,
+        ...authHeaders,
         'Accept': 'application/json',
         'Content-Type': 'application/json'
       };
 
       let body: string | URLSearchParams | undefined;
       if (options.body) {
-        if (options.method === 'POST' || options.method === 'PATCH') {
+        if (options.bodyFormat !== 'json' && (options.method === 'POST' || options.method === 'PATCH')) {
           headers['Content-Type'] = 'application/x-www-form-urlencoded';
-          body = this.convertBodyToFormData(options.body);
+          body = this.convertBodyToFormData(options.body as Record<string, unknown>);
         } else {
           body = JSON.stringify(options.body);
         }
@@ -184,27 +204,28 @@ export abstract class BaseApi {
         url: url.toString()
       });
 
-      // If response is not ok, handle error without parsing JSON
       if (!response.ok) {
-        throw this.createApiError(response.status, {
-          message: 'Request failed',
-          code: response.status,
-          more_info: `https://docs.korewireless.com/errors/${response.status}`
-        });
+        const error = this.createApiError(response.status, await this.readErrorBody(response));
+        const retryAfter = readRetryAfter(response);
+        if (retryAfter !== undefined) {
+          error.retryAfter = retryAfter;
+        }
+        throw error;
       }
 
       // Clone response before reading
       const responseClone = response.clone();
       const rawText = await responseClone.text();
-      Logger.debug('Raw response body:', rawText);
 
       let data: unknown;
       try {
         data = rawText ? JSON.parse(rawText) : null;
       } catch (parseError) {
-        Logger.error('JSON Parse Error:', parseError as Error, { rawText });
+        Logger.error('JSON Parse Error:', parseError as Error);
         throw new Error('Invalid response format from server');
       }
+      // Log the parsed body, so the logger can mask secrets in it
+      Logger.debug('Response body', data);
 
       // Apply response interceptors
       const interceptedResponse = await this.applyResponseInterceptors(response, options);
@@ -234,20 +255,28 @@ export abstract class BaseApi {
     return error.name === 'AbortError' || error.name === 'TypeError';
   }
 
+  /** Error bodies are not always JSON, for example when a proxy fails */
+  private async readErrorBody(response: Response): Promise<unknown> {
+    try {
+      return JSON.parse(await response.text());
+    } catch {
+      return undefined;
+    }
+  }
+
   protected createApiError(status: number, data: unknown): ApiError {
-    const message = typeof data === 'object' && data !== null && 'message' in data 
-      ? String(data.message)
-      : 'API request failed';
-      
-    const apiError = new Error(message) as ApiError;
+    const { message, code, more_info, info } = (
+      typeof data === 'object' && data !== null ? data : {}
+    ) as Record<string, unknown>;
+
+    const apiError = new Error(message ? String(message) : 'Request failed') as ApiError;
     apiError.name = 'ApiError';
-    apiError.code = typeof data === 'object' && data !== null && 'code' in data 
-      ? Number(data.code) 
-      : status;
+    apiError.code = status;
     apiError.status = status;
-    apiError.details = typeof data === 'object' && data !== null && 'more_info' in data 
-      ? String(data.more_info)
-      : undefined;
+    if (typeof code === 'number') {
+      apiError.apiCode = code;
+    }
+    apiError.details = String(more_info || info || `https://docs.korewireless.com/errors/${status}`);
     return apiError;
   }
 
@@ -288,8 +317,9 @@ export abstract class BaseApi {
       } else if (typeof value === 'string') {
         params.append(fullKey, value);
       } else if (Array.isArray(value)) {
-        value.forEach((item, index) => {
-          addParam(index.toString(), item, fullKey);
+        // KORE expects lists as a repeated key
+        value.forEach(item => {
+          addParam(key, item, prefix);
         });
       } else if (typeof value === 'object') {
         Object.entries(value as Record<string, unknown>).forEach(([k, v]) => {

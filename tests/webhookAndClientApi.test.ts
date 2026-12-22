@@ -24,7 +24,8 @@ it('createSecret posts the name and returns the secret', async () => {
 
   await expect(client.webhook.createSecret({ Name: 'main' })).resolves.toEqual(secret);
   expect(api.calls).toHaveLength(1);
-  expect(api.calls[0]).toMatchObject({ method: 'POST', url: `${WEBHOOK}/secrets` });
+  expect(api.calls[0]).toMatchObject({ method: 'POST', url: `${WEBHOOK}/secrets`, body: '{"Name":"main"}' });
+  expect(api.calls[0].headers['Content-Type']).toBe('application/json');
 });
 
 it('modifySecret patches the secret', async () => {
@@ -32,7 +33,8 @@ it('modifySecret patches the secret', async () => {
 
   await expect(client.webhook.modifySecret('S1', { Status: 'active' })).resolves.toEqual({ id: 'S1', status: 'active' });
   expect(api.calls).toHaveLength(1);
-  expect(api.calls[0]).toMatchObject({ method: 'PATCH', url: `${WEBHOOK}/secrets/S1` });
+  expect(api.calls[0]).toMatchObject({ method: 'PATCH', url: `${WEBHOOK}/secrets/S1`, body: '{"Status":"active"}' });
+  expect(api.calls[0].headers['Content-Type']).toBe('application/json');
 });
 
 it('listSecrets passes snake_case paging', async () => {
@@ -41,6 +43,18 @@ it('listSecrets passes snake_case paging', async () => {
 
   await expect(client.webhook.listSecrets(10, 2)).resolves.toEqual(page);
   expect(api.calls[0]).toMatchObject({ method: 'GET', url: `${WEBHOOK}/secrets?page_size=10&page_number=2` });
+});
+
+it('listSecrets filters by status', async () => {
+  api.reply(json(200, { data: [], meta_data: {} }));
+  await client.webhook.listSecrets(undefined, undefined, 'active');
+  expect(api.calls[0].url).toBe(`${WEBHOOK}/secrets?status=active`);
+});
+
+it('createSecret is sent only once on a server error', async () => {
+  api.reply(json(500, {}));
+  await expect(client.webhook.createSecret({ Name: 'main' })).rejects.toMatchObject({ status: 500 });
+  expect(api.calls).toHaveLength(1);
 });
 
 it('getPingStatus returns the response unchanged', async () => {

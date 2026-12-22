@@ -64,6 +64,7 @@ describe('read requests', () => {
         }),
       `/Commands?Sim=DE1&Status=delivered&Direction=to_sim&Transport=sms&${pagingQuery}`
     ],
+    ['getCommandBySid', c => c.wirelessApi.getCommandBySid('DC1'), '/Commands/DC1'],
     ['getDataSessions', c => c.wirelessApi.getDataSessions('DE1'), '/Sims/DE1/DataSessions'],
     [
       'getDataSessions with paging',
@@ -146,6 +147,33 @@ describe('write requests', () => {
       url: `${BASE}/RatePlans`,
       body: 'UniqueName=plan&DataEnabled=true&DataLimit=500'
     });
+  });
+
+  it('createRatePlan sends camelCase fields under the names KORE expects', async () => {
+    api.reply(json(200, { sid: 'WP1' }));
+
+    await client.wirelessApi.createRatePlan({
+      uniqueName: 'plan',
+      dataEnabled: true,
+      internationalRoaming: ['data', 'messaging'],
+      internationalRoamingDataLimit: 50
+    });
+
+    expect(api.calls[0].body).toBe(
+      'UniqueName=plan&DataEnabled=true&InternationalRoaming=data&InternationalRoaming=messaging&InternationalRoamingDataLimit=50'
+    );
+  });
+
+  it('prefers the KORE name when a rate plan field is given both ways', async () => {
+    api.reply(json(200, { sid: 'WP1' }));
+    await client.wirelessApi.updateRatePlan('WP1', { FriendlyName: 'new', friendlyName: 'old' });
+    expect(api.calls[0].body).toBe('FriendlyName=new');
+  });
+
+  it('createRatePlan is sent only once on a server error', async () => {
+    api.reply(json(500, {}));
+    await expect(client.wirelessApi.createRatePlan({ UniqueName: 'plan' })).rejects.toMatchObject({ status: 500 });
+    expect(api.calls).toHaveLength(1);
   });
 
   it('updateRatePlan sends a form', async () => {

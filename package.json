@@ -1,6 +1,6 @@
 {
   "name": "kore-wireless-sdk",
-  "version": "1.0.9",
+  "version": "1.1.0",
   "description": "SDK for KORE Wireless APIs",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
