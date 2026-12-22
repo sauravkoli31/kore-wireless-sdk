@@ -24,7 +24,9 @@ export class WebhookApi extends BaseApi {
       method: 'POST',
       path: '/secrets',
       body,
-      expectedStatus: [201]
+      bodyFormat: 'json',
+      expectedStatus: [201],
+      retryOnlyWhenRateLimited: true
     });
   }
 
@@ -40,6 +42,7 @@ export class WebhookApi extends BaseApi {
       method: 'PATCH',
       path: `/secrets/${id}`,
       body,
+      bodyFormat: 'json',
       expectedStatus: [200]
     });
   }
@@ -47,10 +50,15 @@ export class WebhookApi extends BaseApi {
   /**
    * List all secrets
    */
-  async listSecrets(pageSize?: number, pageNumber?: number): Promise<PaginatedSecretResponse> {
+  async listSecrets(
+    pageSize?: number,
+    pageNumber?: number,
+    status?: SecretResponse['status']
+  ): Promise<PaginatedSecretResponse> {
     const params = new URLSearchParams();
     if (pageSize) params.append('page_size', pageSize.toString());
     if (pageNumber) params.append('page_number', pageNumber.toString());
+    if (status) params.append('status', status);
     
     return this.request({
       method: 'GET',

@@ -22,6 +22,18 @@ import { RateLimiter } from '../utils/rateLimiter';
 import type { RetryOptions } from '../utils/retry';
 import type { KoreClient } from './koreClient';
 
+/** Converts camelCase rate plan fields to the names KORE expects, such as UniqueName */
+function toRatePlanBody(data: Partial<CreateRatePlanRequest>): Record<string, unknown> {
+  const body: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(data)) {
+    const name = key.charAt(0).toUpperCase() + key.slice(1);
+    if (key === name || data[name] === undefined) {
+      body[name] = value;
+    }
+  }
+  return body;
+}
+
 export class WirelessApi extends BaseApi {
   protected basePath = '/v1';
   protected baseURL = 'https://programmable-wireless.api.korewireless.com';
@@ -107,11 +119,12 @@ export class WirelessApi extends BaseApi {
     return this.request({
       method: 'POST',
       path: '/RatePlans',
-      body: data,
+      body: toRatePlanBody(data),
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded'
       },
-      expectedStatus: [200, 202]
+      expectedStatus: [200, 202],
+      retryOnlyWhenRateLimited: true
     });
   }
 
@@ -127,7 +140,7 @@ export class WirelessApi extends BaseApi {
     return this.request({
       method: 'POST',
       path: `/RatePlans/${sid}`,
-      body: data as Record<string, unknown>,
+      body: toRatePlanBody(data),
       expectedStatus: [200]
     });
   }
@@ -196,7 +209,7 @@ export class WirelessApi extends BaseApi {
 
   // Commands API
   /**
-   * Fetch Command(s) based on query parameters
+   * List Commands based on query parameters. To get one by SID, use getCommandBySid.
    * @param params - Query parameters (Sim, Status, Direction, Transport, pagination)
    */
   async getCommand(params: {
@@ -218,6 +231,18 @@ export class WirelessApi extends BaseApi {
       method: 'GET',
       path: '/Commands',
       params: queryParams,
+      expectedStatus: [200]
+    });
+  }
+
+  /**
+   * Get one Command, for example to check whether it was delivered
+   * @param sid - The Command SID
+   */
+  async getCommandBySid(sid: string): Promise<Command> {
+    return this.request({
+      method: 'GET',
+      path: `/Commands/${sid}`,
       expectedStatus: [200]
     });
   }

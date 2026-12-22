@@ -64,13 +64,18 @@ export abstract class BaseApi {
     });
   }
 
-  protected async post<T>(path: string, body: Record<string, unknown>): Promise<T> {
+  protected async post<T>(
+    path: string,
+    body: Record<string, unknown>,
+    options: Pick<RequestOptions, 'retryOnlyWhenRateLimited'> = {}
+  ): Promise<T> {
     this.validateRequestBody(body);
     return this.request<T>({ 
       method: 'POST', 
       path, 
       body, 
-      expectedStatus: [200, 201] 
+      expectedStatus: [200, 201, 202],
+      ...options
     });
   }
 
@@ -86,7 +91,7 @@ export abstract class BaseApi {
 
   private validateRequestBody(body: Record<string, unknown>): void {
     // Prevent prototype pollution
-    if ('__proto__' in body || 'constructor' in body) {
+    if (['__proto__', 'constructor'].some(key => Object.keys(body).includes(key))) {
       throw new Error('Invalid request body');
     }
 
@@ -159,7 +164,7 @@ export abstract class BaseApi {
 
       let body: string | URLSearchParams | undefined;
       if (options.body) {
-        if (options.method === 'POST' || options.method === 'PATCH') {
+        if (options.bodyFormat !== 'json' && (options.method === 'POST' || options.method === 'PATCH')) {
           headers['Content-Type'] = 'application/x-www-form-urlencoded';
           body = this.convertBodyToFormData(options.body);
         } else {
@@ -184,27 +189,23 @@ export abstract class BaseApi {
         url: url.toString()
       });
 
-      // If response is not ok, handle error without parsing JSON
       if (!response.ok) {
-        throw this.createApiError(response.status, {
-          message: 'Request failed',
-          code: response.status,
-          more_info: `https://docs.korewireless.com/errors/${response.status}`
-        });
+        throw this.createApiError(response.status, await this.readErrorBody(response));
       }
 
       // Clone response before reading
       const responseClone = response.clone();
       const rawText = await responseClone.text();
-      Logger.debug('Raw response body:', rawText);
 
       let data: unknown;
       try {
         data = rawText ? JSON.parse(rawText) : null;
       } catch (parseError) {
-        Logger.error('JSON Parse Error:', parseError as Error, { rawText });
+        Logger.error('JSON Parse Error:', parseError as Error);
         throw new Error('Invalid response format from server');
       }
+      // Log the parsed body, so the logger can mask secrets in it
+      Logger.debug('Response body', data);
 
       // Apply response interceptors
       const interceptedResponse = await this.applyResponseInterceptors(response, options);
@@ -234,20 +235,28 @@ export abstract class BaseApi {
     return error.name === 'AbortError' || error.name === 'TypeError';
   }
 
+  /** Error bodies are not always JSON, for example when a proxy fails */
+  private async readErrorBody(response: Response): Promise<unknown> {
+    try {
+      return JSON.parse(await response.text());
+    } catch {
+      return undefined;
+    }
+  }
+
   protected createApiError(status: number, data: unknown): ApiError {
-    const message = typeof data === 'object' && data !== null && 'message' in data 
-      ? String(data.message)
-      : 'API request failed';
-      
-    const apiError = new Error(message) as ApiError;
+    const { message, code, more_info, info } = (
+      typeof data === 'object' && data !== null ? data : {}
+    ) as Record<string, unknown>;
+
+    const apiError = new Error(message ? String(message) : 'Request failed') as ApiError;
     apiError.name = 'ApiError';
-    apiError.code = typeof data === 'object' && data !== null && 'code' in data 
-      ? Number(data.code) 
-      : status;
+    apiError.code = status;
     apiError.status = status;
-    apiError.details = typeof data === 'object' && data !== null && 'more_info' in data 
-      ? String(data.more_info)
-      : undefined;
+    if (typeof code === 'number') {
+      apiError.apiCode = code;
+    }
+    apiError.details = String(more_info || info || `https://docs.korewireless.com/errors/${status}`);
     return apiError;
   }
 
@@ -288,8 +297,9 @@ export abstract class BaseApi {
       } else if (typeof value === 'string') {
         params.append(fullKey, value);
       } else if (Array.isArray(value)) {
-        value.forEach((item, index) => {
-          addParam(index.toString(), item, fullKey);
+        // KORE expects lists as a repeated key
+        value.forEach(item => {
+          addParam(key, item, prefix);
         });
       } else if (typeof value === 'object') {
         Object.entries(value as Record<string, unknown>).forEach(([k, v]) => {

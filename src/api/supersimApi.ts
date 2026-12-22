@@ -1,7 +1,15 @@
 import { BaseApi } from './baseApi';
 import type { KoreClient } from './koreClient';
 import { RateLimiter } from '../utils/rateLimiter';
-import type { Fleet, Sim, IpCommand, SmsCommand } from '../types/supersim';
+import type {
+  CommandCallbackOptions,
+  CreateFleetRequest,
+  Fleet,
+  IpCommand,
+  Sim,
+  SmsCommand,
+  UpdateSuperSimRequest
+} from '../types/supersim';
 
 export class SuperSimApi extends BaseApi {
   protected basePath = '/v1';
@@ -15,8 +23,8 @@ export class SuperSimApi extends BaseApi {
   /**
    * Create a new fleet
    */
-  async createFleet(request: Partial<Fleet>): Promise<Fleet> {
-    return this.post<Fleet>('/Fleets', request);
+  async createFleet(request: CreateFleetRequest): Promise<Fleet> {
+    return this.post<Fleet>('/Fleets', { ...request });
   }
 
   /**
@@ -32,33 +40,35 @@ export class SuperSimApi extends BaseApi {
   /**
    * Update a SIM
    */
-  async updateSim(sid: string, request: Partial<Sim>): Promise<Sim> {
-    return this.post<Sim>(`/Sims/${sid}`, request);
+  async updateSim(sid: string, request: UpdateSuperSimRequest): Promise<Sim> {
+    return this.post<Sim>(`/Sims/${sid}`, { ...request });
   }
 
   /**
-   * Send an IP command to a SIM
+   * Send an IP command to a SIM. Only retried when rate limited, so it is not sent twice.
    */
-  async sendIpCommand(simSid: string, payload: string, devicePort: number, options?: {
+  async sendIpCommand(simSid: string, payload: string, devicePort: number, options: {
     payloadType?: 'text' | 'binary';
-    callbackUrl?: string;
-    callbackMethod?: 'GET' | 'POST';
-  }): Promise<IpCommand> {
+  } & CommandCallbackOptions = {}): Promise<IpCommand> {
     return this.post<IpCommand>('/IpCommands', {
       Sim: simSid,
       Payload: payload,
       DevicePort: devicePort,
-      ...options
-    });
+      PayloadType: options.payloadType,
+      CallbackUrl: options.callbackUrl,
+      CallbackMethod: options.callbackMethod
+    }, { retryOnlyWhenRateLimited: true });
   }
 
   /**
-   * Send an SMS command to a SIM
+   * Send an SMS command to a SIM. Only retried when rate limited, so it is not sent twice.
    */
-  async sendSmsCommand(simSid: string, payload: string): Promise<SmsCommand> {
+  async sendSmsCommand(simSid: string, payload: string, options: CommandCallbackOptions = {}): Promise<SmsCommand> {
     return this.post<SmsCommand>('/SmsCommands', {
       Sim: simSid,
-      Payload: payload
-    });
+      Payload: payload,
+      CallbackUrl: options.callbackUrl,
+      CallbackMethod: options.callbackMethod
+    }, { retryOnlyWhenRateLimited: true });
   }
-} 
+}

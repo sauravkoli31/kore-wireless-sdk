@@ -20,6 +20,7 @@ export type {
   Sim,
   SimStatus,
   RatePlan,
+  CreateRatePlanRequest,
   UpdateSimRequest,
   Command,
   DataSession,
@@ -30,6 +31,8 @@ export type {
 export type {
   // SuperSim types
   Fleet,
+  CreateFleetRequest,
+  UpdateSuperSimRequest,
   IpCommand,
   SmsCommand,
 } from './types/supersim';

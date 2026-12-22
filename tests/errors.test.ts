@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type KoreClient, WirelessApi } from '../src';
+import { type KoreClient, Logger, LogLevel, WirelessApi } from '../src';
 import { MockApi, createClient, json, networkFailure, silenceConsole, skipDelays } from './helpers/mockApi';
 
 let api: MockApi;
@@ -89,36 +89,52 @@ it('keeps processing queued requests after one fails', async () => {
   expect(second).toEqual({ status: 'fulfilled', value: { sid: 'DE2' } });
 });
 
-/**
- * These record what the SDK does today, not what it should do. When one of
- * these issues is fixed on purpose, update its test to the new behavior.
- */
-describe('known issues (current behavior)', () => {
-  it("drops the API's own error code and message", async () => {
-    api.reply(json(400, { code: 20001, message: 'Invalid RatePlan', more_info: 'https://example.com' }));
+describe('error details', () => {
+  it("reports KORE's message, code and link, keeping code as the HTTP status", async () => {
+    api.reply(json(400, { code: 20001, status: 400, message: 'Invalid RatePlan', more_info: 'https://example.com/20001' }));
     await expect(client.wirelessApi.getSim('DE1')).rejects.toMatchObject({
-      message: 'Request failed',
+      name: 'ApiError',
+      message: 'Invalid RatePlan',
+      status: 400,
       code: 400,
-      details: 'https://docs.korewireless.com/errors/400'
+      apiCode: 20001,
+      details: 'https://example.com/20001'
     });
   });
 
-  it('sends camelCase rate plan fields and indexed arrays, unlike the spec', async () => {
-    api.reply(json(200, {}));
-    await client.wirelessApi.createRatePlan({ uniqueName: 'plan', internationalRoaming: ['data'] });
-    expect(api.calls[0].body).toBe('uniqueName=plan&internationalRoaming%5B0%5D=data');
+  it('reads the link from info, as the Webhook API sends it', async () => {
+    api.reply(json(404, { code: 7, status: 404, message: 'No such secret', info: 'https://example.com/7' }));
+    await expect(client.webhook.listSecrets()).rejects.toMatchObject({
+      message: 'No such secret', apiCode: 7, details: 'https://example.com/7'
+    });
   });
 
-  it('sends webhook bodies as a form, where the spec says JSON', async () => {
-    api.reply(json(201, {}));
-    await client.webhook.createSecret({ Name: 'main' });
-    expect(api.calls[0].headers['Content-Type']).toBe('application/x-www-form-urlencoded');
-    expect(api.calls[0].body).toBe('Name=main');
+  it.each([
+    ['an HTML page', () => new Response('<h1>Bad gateway</h1>', { status: 404 })],
+    ['an empty body', () => new Response(null, { status: 404 })],
+    ['JSON without a message', json(404, {})]
+  ])('falls back to a general message for %s', async (_name, reply) => {
+    api.reply(reply);
+    const error = await client.wirelessApi.getSim('DE1').catch(e => e);
+    expect(error).toMatchObject({
+      message: 'Request failed', status: 404, code: 404, details: 'https://docs.korewireless.com/errors/404'
+    });
+    expect(error.apiCode).toBeUndefined();
   });
+});
 
-  it('rejects every SuperSIM call before sending it', async () => {
-    api.reply(json(201, {}));
-    await expect(client.superSim.registerSim('8901', 'CODE')).rejects.toThrow('Invalid request body');
-    expect(api.calls).toHaveLength(0);
+describe('debug logging', () => {
+  it('masks secrets in responses', async () => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
+    Logger.configure({ level: LogLevel.DEBUG });
+    try {
+      api.reply(json(201, { id: 'S1', secret: 'very-private-value' }));
+      await expect(client.webhook.createSecret({ Name: 'main' })).resolves.toMatchObject({ secret: 'very-private-value' });
+    } finally {
+      Logger.configure({ level: LogLevel.INFO });
+    }
+    const output = JSON.stringify(debug.mock.calls);
+    expect(output).toContain('S1');
+    expect(output).not.toContain('very-private-value');
   });
 });
