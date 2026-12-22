@@ -112,23 +112,19 @@ export class KoreClient {
       return this.#tokenRefreshPromise;
     }
 
-    let refreshComplete = false;
     this.#tokenRefreshPromise = (async () => {
       try {
         Logger.debug('Refreshing access token...');
         this.#tokenData = await this.tokenApi.getToken(this.clientId, this.clientSecret);
         this.#tokenExpiryTime = new Date(Date.now() + (this.#tokenData.expires_in - 300) * 1000);
         Logger.debug('Token refreshed successfully');
-        refreshComplete = true;
       } catch (error) {
         this.#tokenData = undefined;
         this.#tokenExpiryTime = undefined;
         Logger.error('Token refresh failed:', error as Error);
         throw error;
       } finally {
-        if (refreshComplete) {
-          this.#tokenRefreshPromise = undefined;
-        }
+        this.#tokenRefreshPromise = undefined;
       }
     })();
 

@@ -2,6 +2,7 @@ import { RequestOptions, ApiError, PaginationParams, CustomHeaders, RequestInter
 import { KoreClient } from './koreClient';
 import { RateLimiter } from '../utils/rateLimiter';
 import { defaultRequestInterceptor, defaultResponseInterceptor, securityResponseInterceptor } from '../utils/interceptors';
+import { retry, RetryOptions } from '../utils/retry';
 import { Logger } from '../utils/logger';
 
 /**
@@ -13,7 +14,7 @@ export abstract class BaseApi {
   protected abstract baseURL: string;
   protected client: KoreClient;
   protected rateLimiter: RateLimiter;
-  private readonly maxRetries = 3;
+  protected retryOptions: RetryOptions = {};
   private readonly requestTimeout = 30000; // 30 seconds
   private readonly maxBodySize = 10 * 1024 * 1024; // 10MB
   private readonly requestInterceptors: RequestInterceptor[] = [defaultRequestInterceptor];
@@ -120,24 +121,16 @@ export abstract class BaseApi {
   }
 
   protected async request<T>(options: RequestOptions): Promise<T> {
-    let retryCount = 0;
-    let lastError: Error | null = null;
+    const { shouldRetry = (error: Error) => this.shouldRetry(error) } = this.retryOptions;
 
-    while (retryCount < this.maxRetries) {
-      try {
-        const result = await this.makeRequest<T>(options);
-        return result;
-      } catch (error) {
-        lastError = error as Error;
-        if (!this.shouldRetry(error as Error) || retryCount === this.maxRetries - 1) {
-          throw error;
-        }
-        retryCount++;
-        await this.delay(Math.pow(2, retryCount) * 1000);
-      }
-    }
-
-    throw lastError;
+    return retry(() => this.makeRequest<T>(options), {
+      maxRetries: 3,
+      retryDelay: 2000,
+      ...this.retryOptions,
+      shouldRetry: error => options.retryOnlyWhenRateLimited
+        ? error.status === 429
+        : shouldRetry(error)
+    });
   }
 
   private async makeRequest<T>(options: RequestOptions): Promise<T> {
@@ -237,10 +230,6 @@ export abstract class BaseApi {
       return status >= 500 || status === 429;
     }
     return error.name === 'AbortError' || error.name === 'TypeError';
-  }
-
-  private delay(ms: number): Promise<void> {
-    return new Promise(resolve => setTimeout(resolve, ms));
   }
 
   protected createApiError(status: number, data: unknown): ApiError {

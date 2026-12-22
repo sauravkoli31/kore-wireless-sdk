@@ -19,13 +19,12 @@ import {
 } from '../types/wireless';
 import { BaseApi } from './baseApi';
 import { RateLimiter } from '../utils/rateLimiter';
-import { retry, RetryOptions } from '../utils/retry';
+import { RetryOptions } from '../utils/retry';
 import { KoreClient } from './koreClient';
 
 export class WirelessApi extends BaseApi {
   protected basePath = '/v1';
   protected baseURL = 'https://programmable-wireless.api.korewireless.com';
-  protected retryOptions: RetryOptions;
 
   /**
    * Creates a new instance of the Wireless API client
@@ -44,9 +43,7 @@ export class WirelessApi extends BaseApi {
   }
 
   protected async request<T>(options: RequestOptions): Promise<T> {
-    return await this.rateLimiter.add(() => 
-      retry(() => super.request<T>(options), this.retryOptions)
-    );
+    return await this.rateLimiter.add(() => super.request<T>(options));
   }
 
   // Usage Records API
@@ -225,6 +222,12 @@ export class WirelessApi extends BaseApi {
     });
   }
 
+  /**
+   * Send a Command to a SIM
+   *
+   * Only retried when rate limited (429). After a server error or timeout the
+   * command may already have been accepted, so retrying could send it twice.
+   */
   async createCommand(data: CreateCommandRequest): Promise<Command> {
     return this.request({
       method: 'POST',
@@ -234,7 +237,8 @@ export class WirelessApi extends BaseApi {
         'Content-Type': 'application/x-www-form-urlencoded',
         'Accept': 'application/json'
       },
-      expectedStatus: [201, 202]
+      expectedStatus: [201, 202],
+      retryOnlyWhenRateLimited: true
     });
   }
 
