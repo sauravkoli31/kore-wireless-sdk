@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KoreClient } from '../src';
 import {
   CLIENT_ID, CLIENT_SECRET, MockApi, createClient, json, silenceConsole, skipDelays, tokenReply
@@ -13,7 +13,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  jest.restoreAllMocks();
+  vi.restoreAllMocks();
 });
 
 describe('credentials', () => {
@@ -65,7 +65,7 @@ describe('access token', () => {
     api.replyToken(tokenReply('first'), tokenReply('second'));
     const client = createClient();
     const start = Date.now();
-    const now = jest.spyOn(Date, 'now').mockReturnValue(start);
+    const now = vi.spyOn(Date, 'now').mockReturnValue(start);
 
     await client.webhook.listSecrets();
     now.mockReturnValue(start + 49 * 60 * 1000);

@@ -1,4 +1,4 @@
-import { jest } from '@jest/globals';
+import { vi } from 'vitest';
 import { KoreClient } from '../../src';
 
 export const CLIENT_ID = 'test-client-id-0001';
@@ -80,10 +80,10 @@ export function createClient(): KoreClient {
 /** Runs backoff and rate-limit waits immediately, leaving request timeouts alone. */
 export function skipDelays(): void {
   const realSetTimeout = globalThis.setTimeout;
-  jest.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms = 0) =>
+  vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms = 0) =>
     realSetTimeout(fn, ms >= REQUEST_TIMEOUT ? ms : 0)) as any);
 }
 
 export function silenceConsole(): void {
-  jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
 }

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KoreClient } from '../src';
 import { MockApi, createClient, empty, json, silenceConsole, skipDelays } from './helpers/mockApi';
 
@@ -16,7 +16,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  jest.restoreAllMocks();
+  vi.restoreAllMocks();
 });
 
 type Case = [name: string, run: (c: KoreClient) => Promise<unknown>, url: string];

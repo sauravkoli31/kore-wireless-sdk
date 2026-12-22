@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KoreClient, WirelessApi } from '../src';
 import { MockApi, createClient, json, networkFailure, silenceConsole, skipDelays } from './helpers/mockApi';
 
@@ -13,7 +13,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  jest.restoreAllMocks();
+  vi.restoreAllMocks();
 });
 
 it.each([400, 401, 403, 404, 409, 422])('%i rejects with an ApiError and is not retried', async status => {
